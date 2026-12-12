@@ -21,7 +21,7 @@ const overlayEl = document.getElementById('overlay');
 
 const ui = {
   seed: params.get('seed') || 'DAWN-42',
-  spice: 1, overlay: null, muted: false, toast: null, shot: params.get('shot'),
+  spice: 0, overlay: null, muted: false, toast: null, shot: params.get('shot'),
 };
 let run = newRun(ui.seed, ui.spice);
 let screen = 'cover'; // cover | map | combat | reward | shop | event | rest | treasure | summary
@@ -86,17 +86,50 @@ function render() {
 function floaters(fx) {
   if (!fx) return;
   const positions = run.combat ? enemyPositions(run.combat.enemies.length) : [];
+  const seen = {};
   fx.forEach((f, i) => {
     const el = document.createElement('div');
     el.className = `floatnum ${f.cls || ''}${ui.shot ? ' still' : ''}`;
     el.textContent = f.text;
-    const base = f.who === 'hero' ? { x: 150, y: 330 }
-      : { x: (positions[f.who]?.x ?? 800) + 60, y: 300 };
-    el.style.left = `${base.x + (i % 3) * 26}px`;
-    el.style.top = `${base.y - Math.floor(i / 3) * 44}px`;
+    // centre the payoff number on the fighter it belongs to (CSS translateX(-50%))
+    const pos = positions[f.who];
+    const base = f.who === 'hero' ? { x: 200, y: 318 }
+      : { x: pos ? pos.x + (pos.size + 34) / 2 : 860, y: 292 };
+    const stack = seen[f.who] = (seen[f.who] || 0) + 1;
+    el.style.left = `${base.x}px`;
+    el.style.top = `${base.y - (stack - 1) * 52}px`;
     el.style.animationDelay = `${i * 0.13}s`;
     fxEl.appendChild(el);
     if (!ui.shot) setTimeout(() => el.remove(), 1700 + i * 130);
+  });
+}
+
+// Combat motion: the hero lunges when a card is played, hit enemies shake,
+// and on End Turn each living enemy lunges left while a hurt hero shakes.
+// Shot mode stays perfectly still so screenshots remain deterministic.
+function pulse(el, cls, delay = 0) {
+  if (!el || ui.shot) return;
+  setTimeout(() => {
+    el.classList.add(cls);
+    setTimeout(() => el.classList.remove(cls), 460);
+  }, delay);
+}
+
+function animateCombat(fx, kind) {
+  if (ui.shot || !run.combat) return;
+  const hero = document.getElementById('hero-fighter');
+  if (kind === 'card') pulse(hero, 'lunge');
+  if (kind === 'enemy-turn') {
+    run.combat.enemies.forEach((enemy, i) => {
+      if (enemy.hp > 0) pulse(document.getElementById(`enemy-fighter-${i}`), 'lunge-left', i * 140);
+    });
+  }
+  (fx || []).forEach((f) => {
+    if (f.who === 'hero') {
+      if (f.cls === 'hurt') pulse(hero, 'shake', kind === 'enemy-turn' ? 160 : 0);
+    } else if (/^-|KO/.test(f.text)) {
+      pulse(document.getElementById(`enemy-fighter-${f.who}`), 'shake', 70);
+    }
   });
 }
 
@@ -150,9 +183,10 @@ function leaveRoom() {
   render();
 }
 
-function afterCombatFx(fx) {
+function afterCombatFx(fx, kind = 'card') {
   floaters(fx);
   render();
+  animateCombat(fx, kind);
   if (run.combat.over && run.combat.won) {
     sfx.win();
     setTimeout(() => {
@@ -207,7 +241,7 @@ const actions = {
     sfx.turn();
     const fx = endTurn(run);
     if (fx.some((f) => f.who === 'hero' && f.cls === 'hurt')) sfx.hurt();
-    afterCombatFx(fx);
+    afterCombatFx(fx, 'enemy-turn');
   },
   potion(el) {
     const fx = usePotion(run, Number(el.dataset.index));

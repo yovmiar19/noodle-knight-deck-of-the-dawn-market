@@ -10,7 +10,7 @@ A bright, busy roguelike deckbuilder in the browser. You are the Noodle Knight, 
 chef with a ladle sword and a wok shield, climbing three acts of branching rooms —
 the **Dawn Market**, the **Chili Volcano** and the **Midnight Banquet** — to season,
 serve and defeat the Banquet Maw. Every enemy telegraphs its intent, every run is
-seeded, and every card is delicious.
+seeded, and every card is delicious. **Stir · Simmer · Slay.**
 
 ## How to play
 
@@ -24,7 +24,8 @@ HTML/CSS/ES modules with hand-drawn inline SVG characters and WebAudio synth sou
   it, click an enemy to target it, **E** ends your turn. The bubble over each enemy is
   its intent: ⚔️ attack · 🛡️ block · 💪 Might · 💧 Soggy · ♨️ Simmer.
 - **Build:** after battles choose 1 of 3 cards; buy cards, relics and potions at
-  Mama Mochi's stall; remove weak cards; upgrade at rest sites; Powers stay active
+  Mama Mochi's stall; remove weak cards; upgrade at rest sites (upgraded `+` cards
+  wear a gold ring and show their stronger numbers in green); Powers stay active
   for the whole combat.
 - **Keys:** 1–9 play card · E end turn · D deck · H help · M mute · Esc pause.
 - **Seed & spice:** type any seed for a reproducible run, and pick Spice Level 0–5

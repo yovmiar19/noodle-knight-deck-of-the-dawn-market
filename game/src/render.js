@@ -1,25 +1,61 @@
 // Screen rendering: cover, branching map, combat, reward, shop, event, rest, treasure, summary.
 // Pure HTML-string builders; main.js owns state and input via data-action attributes.
-import { CARDS, CARD_BY_ID } from './data-cards.js';
-import { ENEMIES, ACTS, RELICS, RELIC_BY_ID, POTION_BY_ID, MEDALS } from './data-world.js';
+import { CARDS, CARD_BY_ID, cardFx } from './data-cards.js';
+import { ENEMIES, ACTS, RELICS, RELIC_BY_ID, POTION_BY_ID, MEDALS, EVENTS } from './data-world.js';
 import { NODE_META, cardCost } from './engine.js';
 import { heroArt, enemyArt, sceneArt } from './art.js';
 
 export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+// Upgraded cards must show their real (stronger) numbers, in green, not the base text.
+// The text is generated from the same fx table the engine resolves, so it cannot drift.
+export function upgradedText(card) {
+  const f = cardFx(card, true);
+  const n = (v) => `<b class="upnum">${v}</b>`;
+  const parts = [];
+  if (f.power) {
+    const powerText = {
+      simmerAll: `At the start of your turn, apply ${n(f.powerN)} Simmer to ALL.`,
+      blockTurn: `At the start of your turn, gain ${n(f.powerN)} Block.`,
+      mightOnAttack: `Whenever you play an Attack, gain ${n(f.powerN)} Might.`,
+      drawTurn: `At the start of your turn, draw ${n(f.powerN)} extra card.`,
+      energyTurn: `At the start of your turn, gain ${n(f.powerN)} Energy.`,
+      banquet: `At the start of your turn, heal ${n(f.powerN)} and gain ${n(1)} Might.`,
+    }[f.power];
+    if (powerText) parts.push(powerText);
+  }
+  if (f.dmg) {
+    parts.push(`Deal ${n(f.dmg)} damage${f.hits ? ` ${n(f.hits)} times` : ''}${f.aoe ? ' to ALL' : ''}.`);
+  }
+  if (f.block) parts.push(`Gain ${n(f.block)} Block.`);
+  if (f.weak) parts.push(`Apply ${n(f.weak)} Soggy${f.aoe ? ' to ALL' : ''}.`);
+  if (f.cracked) parts.push(`Apply ${n(f.cracked)} Cracked${f.aoe ? ' to ALL' : ''}.`);
+  if (f.simmer) parts.push(`Apply ${n(f.simmer)} Simmer${f.aoe ? ' to ALL' : ''}.`);
+  if (f.might) parts.push(`Gain ${n(f.might)} Might.`);
+  if (f.draw) parts.push(`Draw ${n(f.draw)} card${f.draw > 1 ? 's' : ''}.`);
+  if (f.energy) parts.push(`Gain ${n(f.energy)} Energy.`);
+  if (f.retainEnergyNext) parts.push(`Gain ${n(f.retainEnergyNext)} Energy next turn.`);
+  if (f.heal) parts.push(`Heal ${n(f.heal)} HP.`);
+  if (f.gold) parts.push(`Gain ${n(f.gold)} Gold.`);
+  if (f.goldOnKill) parts.push(`If it kills, gain ${n(f.goldOnKill)} Gold.`);
+  if (f.selfDmg) parts.push(`Take ${n(f.selfDmg)} damage.`);
+  if (f.exhaust) parts.push('Exhaust.');
+  return parts.join(' ');
+}
+
 export function cardHtml(inst, opts = {}) {
   const card = CARD_BY_ID[inst.id];
   const cost = opts.cost ?? card.cost;
-  const classes = ['card', card.type, card.rarity, opts.mini ? 'mini' : '', opts.static ? 'static' : '',
-    opts.unafford ? 'unafford' : ''].join(' ');
+  const classes = ['card', card.type, card.rarity, inst.up ? 'upgraded' : '', opts.mini ? 'mini' : '',
+    opts.static ? 'static' : '', opts.unafford ? 'unafford' : ''].join(' ');
   const style = opts.style ? ` style="${opts.style}"` : '';
   const action = opts.action ? ` data-action="${opts.action}" data-index="${opts.index ?? ''}" data-id="${card.id}"` : '';
-  return `<div class="${classes}"${style}${action} title="${esc(card.name)}">
+  return `<div class="${classes}"${style}${action} title="${esc(card.name)}${inst.up ? '+' : ''}">
     <div class="cost">${cost}</div>
     <div class="cname">${esc(card.name)}${inst.up ? '+' : ''}</div>
     <div class="cart">${card.icon}</div>
-    <div class="ctype">${card.type.toUpperCase()} · ${card.rarity.toUpperCase()}</div>
-    <div class="ctext">${card.text}</div>
+    <div class="ctype">${card.type.toUpperCase()} · ${card.rarity.toUpperCase()}${inst.up ? ' ★' : ''}</div>
+    <div class="ctext">${inst.up ? upgradedText(card) : card.text}</div>
     ${opts.key ? `<div class="key">${opts.key}</div>` : ''}
   </div>`;
 }
@@ -65,12 +101,17 @@ export function coverHtml(run, ui, medalsGot) {
   return `
   <div class="medals"><h3>🏅 MEDALS ${medalsGot.length}/${MEDALS.length}</h3>${medals}</div>
   <div class="cover-title"><h1>NOODLE <span class="gold">KNIGHT</span></h1>
-    <p>— DECK OF THE DAWN MARKET —</p></div>
+    <p>— DECK OF THE DAWN MARKET —</p>
+    <div class="cover-tag">🍜 STIR · SIMMER · SLAY 🍜</div></div>
   <div class="cover-chips">
-    <span class="chip">🃏 ${CARDS.length} cards</span><span class="chip">👹 ${ENEMIES.length} foes + 3 bosses</span>
+    <span class="chip">🃏 ${CARDS.length} cards</span><span class="chip">👹 ${ENEMIES.length} foes incl. 3 bosses</span>
     <span class="chip">🗺️ 3 acts · 21 branching floors</span><span class="chip">💎 ${RELICS.length} relics</span>
-    <span class="chip">🌶️ Spice Levels 0–5</span>
+    <span class="chip">🎭 ${EVENTS.length} events</span><span class="chip">🌶️ Spice 0–5</span>
   </div>
+  <div class="cover-steam bob" style="left:330px;bottom:392px">♨️</div>
+  <div class="cover-steam bob" style="left:392px;bottom:348px;animation-delay:.7s;font-size:26px">💨</div>
+  <div class="cover-steam bob" style="right:322px;bottom:430px;animation-delay:.4s">♨️</div>
+  <div class="cover-steam bob" style="right:120px;bottom:452px;animation-delay:1.1s;font-size:26px">💨</div>
   <div class="cover-hero bob">${heroArt(330)}</div>
   <div class="cover-foes">${foes}</div>
   <div class="cover-hand">${showcase}</div>
@@ -92,7 +133,7 @@ export function coverHtml(run, ui, medalsGot) {
 export function mapNodePos(node) {
   const centers = [225, 640, 1055];
   const x = centers[node.act - 1] + (node.col - (node.width - 1) / 2) * 88;
-  const y = 584 - node.row * 72;
+  const y = 548 - node.row * 67;
   return { x, y };
 }
 
@@ -112,7 +153,8 @@ export function mapHtml(run) {
     const { x, y } = mapNodePos(node);
     const avail = run.available.includes(node.id);
     const state = node.done ? 'done' : avail ? 'avail' : 'locked';
-    return `<button class="node ${node.type} ${state}" style="left:${x}px;top:${y}px"
+    const era = node.act > run.act ? ' future' : node.act < run.act ? ' past' : '';
+    return `<button class="node ${node.type} ${state}${era}" style="left:${x}px;top:${y}px"
       ${avail ? `data-action="node" data-id="${node.id}"` : 'disabled'}
       title="Act ${node.act} · Floor ${node.row + 1} · ${NODE_META[node.type].label}">
       ${node.done ? '✔️' : NODE_META[node.type].icon}</button>`;
@@ -130,9 +172,9 @@ export function mapHtml(run) {
     <svg width="1280" height="664" style="position:absolute;inset:0">${edges}</svg>
     ${banners}${nodes}
     <div class="maphero" style="left:${heroPos.x + 38}px;top:${heroPos.y}px">${heroArt(74)}</div>
-    <div style="position:absolute;left:0;right:0;bottom:12px;text-align:center;z-index:14">
-      <div style="font-weight:900;font-size:18px;color:#5e3a14;text-shadow:0 1px 0 #fff;margin-bottom:7px">
-        🗺️ ${esc(run.log)} <span style="color:#a52a1e">Glowing rooms are open — pick your road!</span></div>
+    <div class="mapfoot">
+      <div style="font-weight:900;font-size:18px;color:#fff7e6;margin-bottom:7px">
+        🗺️ ${esc(run.log)} <span style="color:#ffd75e">Glowing rooms are open — pick your road!</span></div>
       ${legend}
     </div>
   </div>`;
@@ -174,9 +216,10 @@ export function combatHtml(run) {
     const pos = positions[i];
     const intent = intentLabel(enemy.intent);
     return `<div class="fighter enemy ${enemy.hp <= 0 ? 'dead' : ''} ${c.target === i && enemy.hp > 0 ? 'targeted' : ''}"
+        id="enemy-fighter-${i}"
         style="left:${pos.x}px;bottom:220px;width:${pos.size + 34}px" data-action="target" data-index="${i}"
         title="Click to target ${esc(enemy.name)}">
-      ${enemy.hp > 0 ? `<div class="intent ${intent.cls}">${intent.text}</div>` : ''}
+      ${enemy.hp > 0 ? `<div class="intent ${intent.cls}" title="Intent: what ${esc(enemy.name)} will do next"><small>INTENT</small>${intent.text}</div>` : ''}
       <div class="body bob" style="animation-delay:${i * 0.4}s">${enemyArt(enemy.art, pos.size)}</div>
       ${enemy.block > 0 ? `<div class="blockbadge">${enemy.block}<small>BLOCK</small></div>` : ''}
       <div class="nameplate"><div class="nm">${esc(enemy.name)}</div>
@@ -190,7 +233,7 @@ export function combatHtml(run) {
     const mid = (c.hand.length - 1) / 2;
     return cardHtml(inst, {
       action: 'card', index: i, cost, key: i + 1, unafford: cost > c.energy,
-      style: `transform:rotate(${(i - mid) * 4.5}deg) translateY(${Math.abs(i - mid) * 9}px)`,
+      style: `transform:rotate(${(i - mid) * 2.6}deg) translateY(${Math.abs(i - mid) * 6}px);z-index:${i + 1}`,
     });
   }).join('');
   const powers = c.powers.map((p) => `<span class="chip" title="${esc(p.name)}">${p.icon} ${esc(p.name)}</span>`).join(' ');
@@ -211,7 +254,7 @@ export function combatHtml(run) {
     <div class="pile draw"><b>${c.drawPile.length}</b><small>DRAW PILE</small></div>
     <div class="pile exhaust"><b>${c.exhaustPile.length}</b><small>EXHAUST</small></div>
     <div class="pile discard"><b>${c.discardPile.length}</b><small>DISCARD</small></div>
-    <div class="hand">${hand || '<div class="chip" style="font-size:18px;padding:12px 24px">Hand empty — End Turn (E)</div>'}</div>
+    <div class="hand${c.hand.length > 5 ? ' tight' : ''}">${hand || '<div class="chip" style="font-size:18px;padding:12px 24px">Hand empty — End Turn (E)</div>'}</div>
     <button class="bigbtn endturn" data-action="end-turn">END TURN ▶<br><small style="font-size:13px">press E</small></button>
   </div>`;
 }
